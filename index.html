@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taximarino V11 - Impresión Perfecta</title>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Roboto:wght@300;400;500&display=swap');
+
+        :root { --primary: #001f3f; --accent: #FFC107; --bg-gray: #f3f4f6; }
+        body { background-color: var(--bg-gray); font-family: 'Roboto', sans-serif; margin: 0; padding: 0; overflow-x: hidden; }
+        .font-montserrat { font-family: 'Montserrat', sans-serif; }
+        .text-primary { color: var(--primary); }
+        .bg-primary { background-color: var(--primary); }
+        .bg-accent { background-color: var(--accent); }
+        
+        /* --- CORRECCIÓN DE IMPRESIÓN V11 --- */
+        @media print {
+            @page { margin: 0; size: auto; }
+            
+            body, html {
+                background: white;
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                /* Altura automática para evitar forzar páginas extra */
+                height: auto !important; 
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            .no-print { display: none !important; }
+
+            /* Reset para el contenedor raíz */
+            #root { display: block !important; height: auto !important; }
+
+            .print-page {
+                width: 100% !important;
+                /* V11 FIX: Usamos 98vh en lugar de 100vh. 
+                   Esto asegura que el pie de página esté al final visualmente,
+                   pero deja un 2% de margen de error para evitar la hoja en blanco. */
+                min-height: 98vh !important; 
+                display: flex !important;
+                flex-direction: column !important;
+                margin: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+
+            /* Asegurar que el último elemento no empuje una página nueva */
+            footer { margin-bottom: 0 !important; padding-bottom: 20px !important; }
+
+            .print-content-grow { flex-grow: 1; }
+            .force-bg-primary { background-color: #001f3f !important; color: white !important; -webkit-print-color-adjust: exact; }
+            .text-white-print { color: white !important; -webkit-text-fill-color: white !important; }
+            ::-webkit-scrollbar { display: none; }
+        }
+
+        .preview-shadow { box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.3); }
+        .sheet-container { background: white; margin: 0 auto; position: relative; display: flex; flex-direction: column; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div id="root">
+        <div style="height: 100vh; display: flex; align-items: center; justify-content: center; flex-direction: column; color: #555;">
+            <div style="width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #001f3f; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+            <h2 style="margin-top: 20px; font-family: sans-serif;">Cargando V11...</h2>
+            <style>@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }</style>
+        </div>
+    </div>
+
+    <script>
+        window.onerror = function(message) { document.getElementById('root').innerHTML = `<div style="padding:2rem;text-align:center;color:#ef4444;"><h2>Error</h2><p>${message}</p></div>`; };
+    </script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const ACCESS_PIN = "2026"; 
+
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const icons = {
+                printer: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>,
+                plus: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>,
+                trash: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>,
+                image: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>,
+                save: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>,
+                history: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v5h5"></path><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"></path><path d="M12 7v5l4 2"></path></svg>,
+                x: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>,
+                check: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>,
+                database: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>,
+                search: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>,
+                edit: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>,
+                cloud: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.5 19c0 2.167-1.667 4-3.5 4c-1.833 0-3.5-1.833-3.5-4c-2 0-4-2-4-4c0-2 2-4 4-4c0.5-2.5 2.5-4 5-4c2.5 0 5 1.5 5 4c2 0 4 2 4 4S20.5 19 17.5 19z"></path></svg>,
+                download: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>,
+                upload: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>,
+                lock: <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            };
+            return <span className={className}>{icons[name] || null}</span>;
+        };
+
+        const compressImage = (file) => {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        const MAX_W = 800, MAX_H = 800;
+                        let w = img.width, h = img.height;
+                        if (w > h) { if (w > MAX_W) { h *= MAX_W / w; w = MAX_W; } } 
+                        else { if (h > MAX_H) { w *= MAX_H / h; h = MAX_H; } }
+                        canvas.width = w; canvas.height = h;
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(0, 0, w, h);
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', 0.8));
+                    };
+                    img.onerror = reject;
+                };
+                reader.onerror = reject;
+            });
+        };
+
+        const formatCurrency = (val) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(val);
+
+        const INITIAL_DATA = {
+            id: Date.now(),
+            quoteNumber: "001",
+            client: { name: "", city: "SANTA MARTA", date: new Date().toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' }), subject: "COTIZACIÓN" },
+            items: [],
+            conditions: "CONDICIONES:\n• Validez: 15 días.\n• Pago: 50% anticipo.\n• No incluye IVA.",
+            footer: { address: "Carrera 1 # 7 – 69 Rodadero / Santa Marta", phones: "(60) 5 423 2405 | 316 522 8827", email: "comercial@taximarino.com", web: "www.taximarino.com" }
+        };
+
+        const PAPER_SIZES = { letter: { name: 'Carta', width: '216mm', height: '279mm' }, a4: { name: 'A4', width: '210mm', height: '297mm' } };
+
+        const LoginScreen = ({ onLogin }) => {
+            const [pin, setPin] = useState("");
+            const [error, setError] = useState(false);
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (pin === ACCESS_PIN) onLogin();
+                else { setError(true); setPin(""); }
+            };
+            return (
+                <div className="min-h-screen bg-primary flex flex-col items-center justify-center p-4">
+                    <div className="bg-white rounded-xl shadow-2xl p-8 w-full max-w-sm text-center">
+                        <div className="w-20 h-20 bg-accent rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg"><Icon name="lock" size={40} className="text-primary" /></div>
+                        <h2 className="text-2xl font-montserrat font-bold text-primary mb-1">ACCESO RESTRINGIDO</h2>
+                        <form onSubmit={handleSubmit} className="space-y-4 mt-6">
+                            <input type="password" className={`w-full text-center text-2xl tracking-[0.5em] p-3 border-2 rounded-lg font-bold outline-none transition-all ${error ? 'border-red-500 bg-red-50' : 'border-gray-300 focus:border-accent'}`} placeholder="PIN" value={pin} onChange={(e) => {setPin(e.target.value); setError(false);}} maxLength={6} autoFocus />
+                            {error && <p className="text-red-500 text-xs font-bold">Clave incorrecta</p>}
+                            <button type="submit" className="w-full bg-primary text-white py-3 rounded-lg font-bold hover:bg-[#003366] transition-colors">INGRESAR</button>
+                        </form>
+                    </div>
+                </div>
+            );
+        };
+
+        const MainApp = ({ onLogout }) => {
+            const [data, setData] = useState(INITIAL_DATA);
+            const [logo, setLogo] = useState(null);
+            const [paperSize, setPaperSize] = useState('letter');
+            
+            const [historyOpen, setHistoryOpen] = useState(false);
+            const [catalogOpen, setCatalogOpen] = useState(false);
+            const [selectorOpen, setSelectorOpen] = useState(false);
+            const [backupOpen, setBackupOpen] = useState(false);
+            
+            const [savedQuotes, setSavedQuotes] = useState([]);
+            const [catalog, setCatalog] = useState([]);
+            const [notification, setNotification] = useState(null);
+            
+            const [serviceSearch, setServiceSearch] = useState("");
+            const [historySearch, setHistorySearch] = useState("");
+            
+            const [newCatalogItem, setNewCatalogItem] = useState({ title: "", description: "", price: 0, image: null });
+            const [editingCatalogId, setEditingCatalogId] = useState(null);
+
+            useEffect(() => {
+                try {
+                    const storedLogo = localStorage.getItem('taximarino_logo');
+                    if (storedLogo) setLogo(storedLogo);
+                    const storedQuotes = JSON.parse(localStorage.getItem('taximarino_quotes') || '[]');
+                    setSavedQuotes(Array.isArray(storedQuotes) ? storedQuotes : []);
+                    const storedCatalog = JSON.parse(localStorage.getItem('taximarino_catalog') || '[]');
+                    setCatalog(Array.isArray(storedCatalog) ? storedCatalog : []);
+                    if (Array.isArray(storedQuotes) && storedQuotes.length > 0) {
+                        const lastNum = parseInt(storedQuotes[0].quoteNumber) || 0;
+                        setData(prev => ({...prev, quoteNumber: String(lastNum + 1).padStart(3, '0')}));
+                    }
+                } catch (e) { console.error(e); }
+            }, []);
+
+            const showNotification = (msg) => { setNotification(msg); setTimeout(() => setNotification(null), 3500); };
+
+            const filteredCatalog = useMemo(() => Array.isArray(catalog) ? catalog.filter(item => item.title.toLowerCase().includes(serviceSearch.toLowerCase()) || item.description.toLowerCase().includes(serviceSearch.toLowerCase())) : [], [catalog, serviceSearch]);
+            const filteredHistory = useMemo(() => Array.isArray(savedQuotes) ? savedQuotes.filter(q => q.client.name.toLowerCase().includes(historySearch.toLowerCase()) || q.quoteNumber.includes(historySearch)) : [], [savedQuotes, historySearch]);
+
+            const saveCatalogItem = () => {
+                if (!newCatalogItem.title) return alert("Título obligatorio");
+                const safeCatalog = Array.isArray(catalog) ? catalog : [];
+                let newCatalog = editingCatalogId ? safeCatalog.map(item => item.id === editingCatalogId ? { ...newCatalogItem, id: editingCatalogId } : item) : [...safeCatalog, { ...newCatalogItem, id: Date.now() }];
+                setCatalog(newCatalog);
+                localStorage.setItem('taximarino_catalog', JSON.stringify(newCatalog));
+                setNewCatalogItem({ title: "", description: "", price: 0, image: null });
+                setEditingCatalogId(null);
+                showNotification("BD Actualizada");
+            };
+            
+            const addItemFromCatalog = (catalogItem) => {
+                const newItem = { ...catalogItem, id: Date.now(), qty: 1, isFixedPrice: false };
+                if(catalogItem.id) delete newItem.originalId; 
+                setData(prev => ({ ...prev, items: [...prev.items, newItem] }));
+                setSelectorOpen(false);
+                setServiceSearch("");
+                showNotification("Item Agregado");
+            };
+
+            const resetSystem = () => { if(confirm("⚠️ BORRAR TODO?")) { localStorage.clear(); window.location.reload(); } };
+
+            const exportData = () => {
+                const backup = { version: "V11", date: new Date().toISOString(), catalog, quotes: savedQuotes, logo, lastQuoteNumber: data.quoteNumber };
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backup));
+                const a = document.createElement('a'); a.href = dataStr; a.download = "taximarino_backup_" + new Date().toISOString().slice(0,10) + ".json"; a.click();
+            };
+            const importData = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const backup = JSON.parse(event.target.result);
+                        if(backup.catalog) { setCatalog(backup.catalog); localStorage.setItem('taximarino_catalog', JSON.stringify(backup.catalog)); }
+                        if(backup.quotes) { setSavedQuotes(backup.quotes); localStorage.setItem('taximarino_quotes', JSON.stringify(backup.quotes)); }
+                        if(backup.logo) { setLogo(backup.logo); localStorage.setItem('taximarino_logo', backup.logo); }
+                        if(backup.lastQuoteNumber) { setData(prev => ({...prev, quoteNumber: backup.lastQuoteNumber})); }
+                        showNotification("Datos restaurados");
+                        setBackupOpen(false);
+                    } catch { alert("Archivo inválido"); }
+                };
+                reader.readAsText(file);
+            };
+
+            const handleCatalogImage = async (e) => { if(e.target.files[0]) { try { const c = await compressImage(e.target.files[0]); setNewCatalogItem(prev => ({...prev, image: c})); } catch { alert("Error imagen"); } } };
+            const removeItem = (id) => { if(confirm("¿Eliminar?")) setData(prev => ({ ...prev, items: prev.items.filter(i => i.id !== id) })); };
+            const updateItem = (id, field, value) => setData(prev => ({ ...prev, items: prev.items.map(item => item.id === id ? { ...item, [field]: value } : item) }));
+            const handleItemImage = async (e, id) => { if(e.target.files[0]) { try { const c = await compressImage(e.target.files[0]); updateItem(id, 'image', c); } catch { alert("Error imagen"); } } };
+            const handleLogoUpload = async (e) => { if(e.target.files[0]) { try { const c = await compressImage(e.target.files[0]); setLogo(c); localStorage.setItem('taximarino_logo', c); } catch { alert("Error"); } } };
+            const saveQuote = () => {
+                const total = data.items.reduce((acc, item) => acc + (item.isFixedPrice ? item.price : item.price * item.qty), 0);
+                const newQuote = { ...data, savedAt: new Date().toISOString(), total };
+                const safeQuotes = Array.isArray(savedQuotes) ? savedQuotes : [];
+                const newHistory = [newQuote, ...safeQuotes.filter(q => q.id !== data.id)];
+                setSavedQuotes(newHistory);
+                localStorage.setItem('taximarino_quotes', JSON.stringify(newHistory));
+                const nextNum = (parseInt(data.quoteNumber) || 0) + 1;
+                setData(prev => ({...prev, id: Date.now(), quoteNumber: String(nextNum).padStart(3, '0')}));
+                showNotification("Guardado");
+            };
+            const loadQuote = (quote) => { setData(quote); setHistoryOpen(false); showNotification("Cargada"); };
+            const addEmptyItem = () => addItemFromCatalog({ title: "NUEVO SERVICIO", description: "", price: 0, image: null });
+
+            return (
+                <div className="flex flex-col lg:flex-row min-h-screen">
+                    {notification && <div className="fixed top-5 right-5 z-50 bg-green-600 text-white px-6 py-3 rounded shadow-lg fade-in font-bold flex gap-2"><Icon name="check"/> {notification}</div>}
+
+                    {catalogOpen && (
+                        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+                            <div className="bg-white rounded-lg shadow-xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden">
+                                <div className="p-4 bg-primary text-white flex justify-between items-center shrink-0">
+                                    <h3 className="font-bold flex items-center gap-2"><Icon name="database"/> Gestionar Base de Datos</h3>
+                                    <button onClick={()=>setCatalogOpen(false)} className="hover:bg-white/20 p-1 rounded"><Icon name="x"/></button>
+                                </div>
+                                <div className="flex flex-col md:flex-row flex-1 overflow-hidden">
+                                    <div className="w-full md:w-1/3 bg-gray-50 border-r p-4 overflow-y-auto flex flex-col gap-3">
+                                        <div className="flex justify-between"><h4 className="font-bold text-gray-700 text-sm uppercase">{editingCatalogId ? "Editar" : "Nuevo"}</h4>{editingCatalogId && <button onClick={()=>{setEditingCatalogId(null);setNewCatalogItem({title:"",description:"",price:0,image:null})}} className="text-xs text-red-500">Cancelar</button>}</div>
+                                        <div className="space-y-3">
+                                            <input className="w-full p-2 border rounded text-sm" value={newCatalogItem.title} onChange={e=>setNewCatalogItem({...newCatalogItem,title:e.target.value})} placeholder="Título"/>
+                                            <textarea className="w-full p-2 border rounded text-sm" rows="3" value={newCatalogItem.description} onChange={e=>setNewCatalogItem({...newCatalogItem,description:e.target.value})} placeholder="Detalles..."></textarea>
+                                            <input type="number" className="w-full p-2 border rounded text-sm" value={newCatalogItem.price} onChange={e=>setNewCatalogItem({...newCatalogItem,price:parseInt(e.target.value)||0})} placeholder="Precio"/>
+                                            <div className="border p-2 bg-white rounded text-center">{newCatalogItem.image ? <div className="h-24 w-full mb-2"><img src={newCatalogItem.image} className="w-full h-full object-cover rounded"/></div> : <div className="h-10 flex items-center justify-center text-xs text-gray-400">Sin imagen</div>}<label className="cursor-pointer text-blue-600 text-xs font-bold block bg-blue-50 py-1 rounded">Subir Foto <input type="file" className="hidden" accept="image/*" onChange={handleCatalogImage}/></label></div>
+                                            <button onClick={saveCatalogItem} className="w-full bg-green-600 text-white py-2 rounded font-bold hover:bg-green-700">GUARDAR</button>
+                                        </div>
+                                    </div>
+                                    <div className="w-full md:w-2/3 p-4 overflow-y-auto bg-white"><div className="grid grid-cols-1 gap-3">{Array.isArray(catalog) && catalog.map(item => (<div key={item.id} className="border rounded p-3 flex gap-3 items-center hover:bg-gray-50"><div className="w-16 h-16 bg-gray-200 rounded overflow-hidden shrink-0 border">{item.image ? <img src={item.image} className="w-full h-full object-cover"/> : <Icon name="image" className="text-gray-400 m-auto mt-4"/>}</div><div className="flex-1 min-w-0"><h5 className="font-bold text-sm truncate">{item.title}</h5><p className="text-xs text-gray-500 truncate">{item.description}</p><p className="text-xs font-bold text-primary">{formatCurrency(item.price)}</p></div><div className="flex gap-1"><button onClick={()=>{setNewCatalogItem(item);setEditingCatalogId(item.id)}} className="p-2 text-blue-600 hover:bg-blue-50 rounded"><Icon name="edit"/></button><button onClick={()=>{if(confirm("¿Borrar?")){const nc=catalog.filter(i=>i.id!==item.id);setCatalog(nc);localStorage.setItem('taximarino_catalog',JSON.stringify(nc))}}} className="p-2 text-red-600 hover:bg-red-50 rounded"><Icon name="trash"/></button></div></div>))}</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {backupOpen && (<div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"><div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 text-center"><h3 className="text-xl font-bold mb-4">Respaldo</h3><div className="space-y-4"><button onClick={exportData} className="w-full bg-blue-600 text-white py-2 rounded font-bold flex justify-center gap-2"><Icon name="download"/> Descargar</button><label className="w-full bg-green-600 text-white py-2 rounded font-bold flex justify-center gap-2 cursor-pointer"><Icon name="upload"/> Cargar <input type="file" className="hidden" accept=".json" onChange={importData}/></label></div><button onClick={() => setBackupOpen(false)} className="mt-4 text-gray-400 underline text-sm">Cerrar</button></div></div>)}
+                    {historyOpen && (<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"><div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col"><div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg"><h3 className="font-bold text-gray-700">Historial</h3><button onClick={() => setHistoryOpen(false)}><Icon name="x" /></button></div><div className="p-3 bg-gray-100 border-b"><div className="relative"><Icon name="search" className="absolute left-3 top-2.5 text-gray-400" size={16} /><input type="text" className="w-full pl-9 pr-3 py-2 border rounded text-sm outline-none" placeholder="Buscar..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} autoFocus /></div></div><div className="overflow-y-auto flex-1">{savedQuotes.length===0?<p className="text-center py-10 text-gray-400">Vacío</p>:<table className="w-full text-sm text-left"><thead><tr className="bg-gray-50 text-gray-600 text-xs"><th className="p-3">#</th><th className="p-3">Cliente</th><th className="p-3 text-right">Total</th><th className="p-3"></th></tr></thead><tbody>{filteredHistory.map(q=><tr key={q.id} className="border-b hover:bg-blue-50"><td className="p-3 font-bold text-primary">{q.quoteNumber}</td><td className="p-3">{q.client.name}</td><td className="p-3 text-right font-bold">{formatCurrency(q.total)}</td><td className="p-3"><button onClick={()=>loadQuote(q)} className="text-blue-600 font-bold text-xs border border-blue-200 px-2 py-1 rounded bg-white">Cargar</button></td></tr>)}</tbody></table>}</div></div></div>)}
+                    {selectorOpen && (<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"><div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col"><div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg"><h3 className="font-bold text-gray-700">Agregar Servicio</h3><button onClick={() => setSelectorOpen(false)}><Icon name="x" /></button></div><div className="p-4 bg-primary flex gap-3 items-center"><div className="relative flex-1"><Icon name="search" className="absolute left-3 top-3 text-gray-400" size={18} /><input type="text" className="w-full pl-10 pr-4 py-2.5 rounded shadow-sm text-sm focus:outline-none" placeholder="Buscar..." value={serviceSearch} onChange={(e) => setServiceSearch(e.target.value)} autoFocus /></div><button onClick={addEmptyItem} className="bg-gray-700 text-white px-4 py-2.5 rounded text-sm font-bold whitespace-nowrap">+ Blanco</button></div><div className="p-4 overflow-y-auto flex-1 bg-gray-50"><div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{filteredCatalog.map(item => (<div key={item.id} onClick={() => addItemFromCatalog(item)} className="bg-white border rounded-lg cursor-pointer hover:ring-2 hover:ring-primary hover:shadow-xl transition-all overflow-hidden flex flex-col group h-full"><div className="h-32 bg-gray-200 relative overflow-hidden">{item.image ? <img src={item.image} className="w-full h-full object-cover transition-transform group-hover:scale-105" /> : <div className="flex items-center justify-center h-full text-gray-300"><Icon name="image" size={30} /></div>}<div className="absolute bottom-2 right-2 bg-accent text-primary text-xs font-bold px-2 py-1 rounded shadow">{formatCurrency(item.price)}</div></div><div className="p-3 flex-1 flex flex-col"><h5 className="font-bold text-sm text-gray-800 mb-1">{item.title}</h5><p className="text-xs text-gray-500 line-clamp-2">{item.description}</p></div></div>))}</div></div></div></div>)}
+
+                    <div className="w-full lg:w-96 bg-white border-r flex flex-col h-screen sticky top-0 z-20 shadow-xl no-print">
+                        <div className="p-4 bg-primary text-white flex justify-between items-center shadow-md"><h2 className="font-bold font-montserrat text-sm">Taximarino V11</h2><div className="flex gap-1"><button onClick={()=>setBackupOpen(true)} className="p-2 hover:bg-white/10 rounded text-accent" title="Respaldo"><Icon name="cloud"/></button><button onClick={()=>setCatalogOpen(true)} className="p-2 hover:bg-white/10 rounded" title="BD"><Icon name="database"/></button><button onClick={()=>setHistoryOpen(true)} className="p-2 hover:bg-white/10 rounded" title="Historial"><Icon name="history"/></button><button onClick={saveQuote} className="p-2 hover:bg-white/10 rounded text-green-300" title="Guardar"><Icon name="save"/></button><button onClick={onLogout} className="p-2 hover:bg-red-500 rounded ml-1 border-l border-white/20" title="Salir"><Icon name="lock"/></button></div></div>
+                        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+                            <div className="bg-yellow-50 p-3 rounded border border-yellow-200"><div className="flex gap-2 mb-2"><div className="w-1/2"><label className="text-[10px] text-gray-500">Papel</label><select value={paperSize} onChange={e=>setPaperSize(e.target.value)} className="w-full p-1 border rounded text-sm"><option value="letter">Carta</option><option value="a4">A4</option></select></div><div className="w-1/2"><label className="text-[10px] text-gray-500">Nº</label><input className="w-full p-1 border rounded text-sm font-bold text-primary" value={data.quoteNumber} onChange={e=>setData({...data,quoteNumber:e.target.value})}/></div></div><div className="flex justify-between items-center mt-2"><label className="cursor-pointer flex items-center gap-2 text-xs text-blue-600 font-bold hover:underline"><Icon name="image" size={14}/> Logo <input type="file" className="hidden" accept="image/*" onChange={handleLogoUpload}/></label><button onClick={resetSystem} className="text-red-500 hover:bg-red-50 p-1 rounded" title="Resetear"><Icon name="trash" size={14}/></button></div></div>
+                            <div className="space-y-2"><h3 className="text-xs font-bold text-gray-700 uppercase border-b pb-1">Cliente</h3><input className="w-full p-2 border rounded text-sm" placeholder="Nombre" value={data.client.name} onChange={e=>setData({...data,client:{...data.client,name:e.target.value}})}/><div className="flex gap-2"><input className="w-1/2 p-2 border rounded text-sm" placeholder="Ciudad" value={data.client.city} onChange={e=>setData({...data,client:{...data.client,city:e.target.value}})}/><input className="w-1/2 p-2 border rounded text-sm" placeholder="Fecha" value={data.client.date} onChange={e=>setData({...data,client:{...data.client,date:e.target.value}})}/></div><input className="w-full p-2 border rounded text-sm" placeholder="Asunto" value={data.client.subject} onChange={e=>setData({...data,client:{...data.client,subject:e.target.value}})}/></div>
+                            <div><div className="flex justify-between items-center mb-2"><h3 className="text-xs font-bold text-gray-700 uppercase">Servicios</h3><button onClick={()=>setSelectorOpen(true)} className="text-xs bg-green-600 text-white px-3 py-1.5 rounded flex items-center gap-1 font-bold shadow"><Icon name="plus" size={14}/> AGREGAR</button></div><div className="space-y-3">{data.items.map((item,index)=>(<div key={item.id} className="border rounded p-3 bg-gray-50 relative group"><button onClick={()=>removeItem(item.id)} className="absolute top-2 right-2 text-gray-300 hover:text-red-500"><Icon name="trash" size={14}/></button><div className="flex items-center gap-2 mb-2"><span className="bg-primary text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full shadow">{index+1}</span><input className="flex-1 font-bold text-sm bg-transparent border-b border-transparent focus:border-blue-300 outline-none" value={item.title} onChange={e=>updateItem(item.id,'title',e.target.value)}/></div><textarea rows="2" className="w-full text-xs p-1 border rounded resize-none mb-2" value={item.description} onChange={e=>updateItem(item.id,'description',e.target.value)}></textarea><div className="flex gap-2 items-center"><input type="number" className="w-12 p-1 border rounded text-xs text-center" value={item.qty} onChange={e=>updateItem(item.id,'qty',e.target.value)}/><input type="number" className="flex-1 p-1 border rounded text-xs font-medium" value={item.price} onChange={e=>updateItem(item.id,'price',parseInt(e.target.value)||0)}/><label className="text-[10px] flex flex-col items-center cursor-pointer text-gray-500"><input type="checkbox" checked={item.isFixedPrice} onChange={e=>updateItem(item.id,'isFixedPrice',e.target.checked)}/> Fijo</label></div><div className="mt-2 pt-2 border-t flex justify-between items-center"><label className="cursor-pointer text-xs text-blue-600 font-bold flex gap-1"><Icon name="image" size={12}/> Foto <input type="file" className="hidden" accept="image/*" onChange={e=>handleItemImage(e,item.id)}/></label>{item.image&&<span className="text-[10px] text-green-600 font-bold">OK</span>}</div></div>))}</div></div>
+                            <div className="pb-20"><h3 className="text-xs font-bold text-gray-700 uppercase mb-1">Condiciones</h3><textarea rows="5" className="w-full p-2 border rounded text-xs" value={data.conditions} onChange={e=>setData({...data,conditions:e.target.value})}></textarea></div>
+                        </div>
+                        <div className="p-4 bg-white border-t"><button onClick={()=>window.print()} className="w-full bg-primary text-white font-bold py-3 rounded shadow-lg flex justify-center items-center gap-2 hover:bg-[#003366]"><Icon name="printer"/> DESCARGAR PDF</button></div>
+                    </div>
+
+                    <div className="flex-1 bg-gray-500 p-8 overflow-y-auto flex justify-center items-start print:p-0 print:overflow-visible">
+                        <div className="sheet-container preview-shadow print-page" style={{ width: PAPER_SIZES[paperSize].width, minHeight: PAPER_SIZES[paperSize].height }}>
+                            <header><div className="h-4 w-full bg-accent"></div><div className="force-bg-primary w-full h-36 flex items-stretch"><div className="w-1/3 bg-white relative flex items-center justify-center p-4" style={{ clipPath: 'polygon(0 0, 100% 0, 85% 100%, 0% 100%)' }}>{logo?<img src={logo} className="max-h-28 max-w-full object-contain"/>:<div className="text-gray-300 text-xs font-bold border-2 border-dashed p-4">[LOGO]</div>}</div><div className="flex-1 flex flex-col justify-center items-end pr-12 relative"><h1 className="text-4xl lg:text-5xl font-montserrat font-extrabold tracking-widest relative z-10 text-white-print">COTIZACIÓN</h1><div className="h-1 w-32 bg-accent mt-2 mb-2"></div><p className="font-medium tracking-wide text-sm uppercase text-white-print">Nº {data.quoteNumber}</p></div></div></header>
+                            <div className="px-12 py-8 flex-grow print-content-grow">
+                                <div className="flex justify-between items-start mb-8 border-b-2 border-gray-100 pb-6"><div><span className="text-[10px] font-bold text-primary bg-accent/20 px-2 py-0.5 rounded uppercase">Cliente</span><h3 className="text-xl font-bold text-gray-800 mt-1 uppercase">{data.client.name}</h3><div className="text-sm text-gray-600">{data.client.city}</div><div className="text-sm font-bold text-primary mt-2">{data.client.subject}</div></div><div className="text-right"><p className="text-gray-400 text-[10px] font-bold uppercase">Fecha de Emisión</p><p className="text-primary font-bold text-lg border-b border-accent inline-block">{data.client.date}</p></div></div>
+                                <div className="mb-6"><div className="force-bg-primary grid grid-cols-12 text-[10px] font-bold uppercase py-2 px-4 rounded-t"><div className="col-span-1 text-center text-white-print">Cant.</div><div className="col-span-7 pl-4 text-white-print">Descripción</div><div className="col-span-2 text-right text-white-print">Unitario</div><div className="col-span-2 text-right text-white-print">Total</div></div>{data.items.map((item,index)=>(<div key={item.id} className={`grid grid-cols-12 border-b border-gray-200 py-4 px-4 text-sm ${index%2===0?'bg-white':'bg-gray-50'}`}><div className="col-span-1 text-center font-bold text-gray-700 pt-1">{item.qty}</div><div className="col-span-7 px-4"><p className="font-bold text-primary text-sm mb-1 uppercase">{item.title}</p>{item.image&&<div className="mb-2 w-48 h-32 rounded border overflow-hidden bg-gray-100"><img src={item.image} className="w-full h-full object-cover"/></div>}<div className="text-gray-600 text-xs whitespace-pre-wrap">{item.description}</div></div><div className="col-span-2 text-right text-gray-500 text-xs pt-1">{item.isFixedPrice?'-':formatCurrency(item.price)}</div><div className="col-span-2 text-right font-bold text-gray-800 pt-1">{formatCurrency(item.isFixedPrice?item.price:item.price*item.qty)}</div></div>))}</div>
+                                <div className="flex justify-end mb-8 break-inside-avoid"><div className="w-64"><div className="flex justify-between items-center py-2 border-t border-gray-300"><span className="font-bold text-primary text-lg">TOTAL</span><span className="font-bold text-primary bg-yellow-100 border-2 border-primary px-3 py-1 rounded text-lg print:bg-yellow-100 print:text-black">{formatCurrency(data.items.reduce((acc,item)=>acc+(item.isFixedPrice?item.price:item.price*item.qty),0))}</span></div></div></div>
+                                {data.conditions&&<div className="bg-gray-50 border border-gray-100 rounded p-4 mb-4 break-inside-avoid"><h4 className="font-bold text-primary text-xs uppercase mb-2">Condiciones y Restricciones</h4><p className="text-[10px] text-gray-500 whitespace-pre-wrap text-justify">{data.conditions}</p></div>}
+                            </div>
+                            <footer className="bg-[#f8f9fa] border-t-4 border-accent px-10 py-6 text-center mt-auto"><h4 className="font-bold text-primary uppercase tracking-widest text-[10px] mb-2">Información de Contacto</h4><p className="font-bold text-gray-800 text-xs mb-1">{data.footer.address}</p><div className="flex justify-center gap-3 text-[10px] text-gray-600"><span>{data.footer.phones}</span> | <span className="font-medium text-primary">{data.footer.email}</span> | <span className="font-bold">{data.footer.web}</span></div></footer>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+        const SessionManager = () => {
+            const [isAuthenticated, setIsAuthenticated] = useState(false);
+            return isAuthenticated ? <MainApp onLogout={() => setIsAuthenticated(false)} /> : <LoginScreen onLogin={() => setIsAuthenticated(true)} />;
+        };
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<SessionManager />);
+    </script>
+</body>
+</html>
